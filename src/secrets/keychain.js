@@ -1,6 +1,7 @@
 // The OS password store (ADR-3, ADR-27): Keychain Services on macOS, Secret
 // Service on Linux, Credential Manager on Windows, through @napi-rs/keyring,
 // which reads the entries DBDelve writes with the Rust `keyring` crate.
+import { VAULT_ACCOUNT, secretFromVault, vaultLocation } from "./vault.js";
 
 /** A reference to one keychain entry. Holds no secret, so it is safe to print. */
 export class KeychainSecret {
@@ -23,11 +24,30 @@ export function keychainSecret(service, account) {
 let keyring;
 
 /**
- * Reads one entry: its text, or null when there is none. Throws when the store
- * itself can't be used (locked, no Secret Service, access denied). Loaded
- * lazily, so only `connect` ever touches the keychain (T5.4).
+ * Reads the secret a DBDelve profile saved: its text, or null when there is
+ * none. On macOS DBDelve keeps it in the vault item (ADR-46), so the vault is
+ * read first and the item of the profile's own only when the vault has none.
+ * Throws when the store itself can't be used (locked, no Secret Service,
+ * access denied). Loaded lazily, so only `connect` ever touches the keychain
+ * (T5.4). `platform` and `readItem` exist for tests.
  */
-export async function readKeychain(service, account) {
+export async function readKeychain(service, account, { platform = process.platform, readItem = readKeychainItem } = {}) {
+  const location = platform === "darwin" ? vaultLocation(service) : null;
+  if (location) {
+    const vault = await readItem(location.vaultService, VAULT_ACCOUNT);
+    if (vault != null) {
+      const secret = secretFromVault(vault, account, location.field);
+      if (secret != null) return secret;
+    }
+  }
+  return readItem(service, account);
+}
+
+/**
+ * Reads one keychain item: its text, or null when there is none. Throws when
+ * the store itself can't be used.
+ */
+export async function readKeychainItem(service, account) {
   if (!keyring) {
     try {
       keyring = await import("@napi-rs/keyring");
