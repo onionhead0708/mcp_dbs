@@ -1,6 +1,6 @@
 {
   "name": "mcp-dbs",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "MCP server for PostgreSQL, SQL Server and DuckDB, using the connection profiles from DBeaver and DBDelve, with SSH and AWS SSM tunnels",
   "license": "MIT",
   "type": "module",

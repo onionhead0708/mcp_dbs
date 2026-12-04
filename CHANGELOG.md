@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.1 (2026-12-04)
+
+Hotfix for macOS users of DBDelve builds that keep saved secrets in a vault.
+
+### Fixed
+
+- **macOS saved passwords are found again.** DBDelve now keeps all saved secrets of a variant in one keychain item, its vault. The server read only the old per-item form, so a profile with a password saved by the current DBDelve failed with "No password is saved". The vault is now read first, and the old per-item form is still used as a fallback (ADR-46).
+- A vault from a newer DBDelve than this server reads (version 3 or higher) is refused with a message to update mcp-dbs. Its contents are never shown.
+
 ## 2.0.0 (2026-11-16)
 
 The PostgreSQL-only `mcp-postgresql` became `mcp-dbs`: more engines, a second profile source, tunnels, and all three desktop operating systems. Every decision and its reasons are in [docs/ADR.md](docs/ADR.md).
