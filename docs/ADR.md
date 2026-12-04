@@ -51,6 +51,7 @@ Status values: **Accepted**, **Superseded by ADR-n**, **Proposed** (not agreed y
 | [43](#adr-43-tunnel-processes-are-stopped-as-a-tree) | Tunnel processes are stopped as a tree | Accepted | 2026-11-16 |
 | [44](#adr-44-mcp_dbs_ssh_config-names-an-ssh-config-file) | `MCP_DBS_SSH_CONFIG` names an ssh config file | Accepted | 2026-11-16 |
 | [45](#adr-45-dbeaver-ssh-tunnels-are-read-the-way-dbdelve-imports-them) | DBeaver SSH tunnels are read the way DBDelve imports them | Accepted | 2026-11-16 |
+| [46](#adr-46-on-macos-saved-secrets-are-read-from-dbdelves-vault-first) | On macOS, saved secrets are read from DBDelve's vault first | Accepted | 2026-12-04 |
 
 ADR-1 to ADR-13 are D1–D13 in `ROADMAP.md` §2, and ADR-14 is Q-E. ADR-15 onwards were decided while building Phases 1 and 2.
 
@@ -508,3 +509,28 @@ It is skipped with a reason when:
 The user comes from the connection's `network/ssh_tunnel` credentials, and that entry's `password` is used as the key's passphrase. Other network handlers, such as proxies, are still skipped.
 
 **Why.** It matches DBDelve's importer (`ssh()` in `src/import/dbeaver.rs`), so a connection behaves the same in DBeaver, DBDelve and here.
+
+## ADR-46: On macOS, saved secrets are read from DBDelve's vault first
+
+**Context.** DBDelve changed how it saves secrets on macOS. Keychain Services has one item per secret, which makes the user approve each item again after every update. Now every secret of a variant (passwords, SSH passphrases and proxy passwords) is kept in one vault item:
+- service `<variant>/secrets` (`dbdelve/secrets` for the default variant), account `vault`;
+- value: JSON `{"version": 2, "profiles": {"<profile id>": {"password", "ssh_passphrase", "proxy_password"}}}`.
+
+Linux and Windows still keep one item per secret, under the service `dbdelve[-variant]` (passwords) or `…/ssh-passphrase` and `…/proxy-password`, with the profile id as the account. Before this change, `connect` read only the per-item form, so on macOS a password saved by the current DBDelve was reported as missing.
+
+**Decision.**
+- On macOS, `readKeychain` first reads the vault for a DBDelve service and returns the profile's field if the vault holds it.
+- If the vault is missing, or holds nothing for that profile and field, it falls back to the per-item read, which is how an item saved by an older build is still found.
+- On Linux and Windows nothing changes.
+- A vault with a version above 2 is refused with a message to update mcp-dbs. The error never quotes the vault's contents.
+
+**Why.**
+- Reading the vault gives the same secret DBDelve shows, from the same place, so a profile works here as it does in DBDelve.
+- Reading the vault first means one keychain prompt per run instead of one per secret.
+- The fallback keeps profiles saved by older builds working.
+- Refusing unknown versions is safer than guessing at a format that may have changed.
+
+**Consequences.**
+- The first vault read on macOS may ask once to let `node` read the item. "Always Allow" stops the prompt.
+- This follows DBDelve's internal vault format (version 2). A new DBDelve vault version needs a change here, and until then it fails with a clear message.
+- Tests use made-up values and an injected reader (`test/vault.test.js`), so they run on all three OSes.
